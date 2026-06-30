@@ -1,0 +1,72 @@
+# =============================================================================
+# .gitignore - Fichiers à ignorer dans Git
+# =============================================================================
+
+# === R ===
+.Rhistory
+.RData
+.Rproj.user
+.Ruserdata
+
+# === renv ===
+renv/library/
+renv/staging/
+renv/.gitignore
+renv.lock
+
+# === Données ===
+data/raw/*.csv
+data/raw/*.rds
+data/processed/*.csv
+data/processed/*.rds
+data/external/
+
+# === Outputs ===
+outputs/*.csv
+outputs/*.rds
+outputs/*.json
+outputs/*.h5
+outputs/*.xlsx
+outputs/*.txt
+
+# === Figures ===
+figures/*.png
+figures/*.jpg
+figures/*.pdf
+figures/*.svg
+
+# === Rapports ===
+report/*.html
+report/*.pdf
+report/*.docx
+
+# === Logs ===
+*.log
+logs/
+
+# === OS ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === Temp ===
+tmp/
+temp/
+*.tmp
+
+# === Clés API ===
+*api_key*
+*secret*
+*.pem
+
+# === Compression ===
+*.zip
+*.tar.gz
+*.rar

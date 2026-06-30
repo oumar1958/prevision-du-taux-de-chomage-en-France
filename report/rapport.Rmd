@@ -1,0 +1,402 @@
+---
+title: "Prévision du Taux de Chômage en France"
+subtitle: "Analyse économétrique et modélisation de séries temporelles"
+author: "Data Scientist Senior"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float: true
+    code_folding: show
+    fig_width: 10
+    fig_height: 6
+  pdf_document:
+    toc: true
+    number_sections: true
+    fig_width: 10
+    fig_height: 6
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(tidyverse)
+library(lubridate)
+library(knitr)
+library(kableExtra)
+library(here)
+```
+
+# Introduction
+
+Ce rapport présente une analyse complète de la prévision du taux de chômage en France à partir d'indicateurs macroéconomiques. L'objectif est de construire un pipeline de modélisation robuste permettant de générer des prévisions fiables à court terme.
+
+## Contexte économique
+
+Le taux de chômage est un indicateur clé de la santé économique d'un pays. Sa prévision est essentielle pour :
+
+- La formulation de politiques économiques
+- La planification budgétaire
+- Les décisions d'investissement
+- L'analyse conjoncturelle
+
+## Objectifs de l'étude
+
+1. Collecter et analyser des données macroéconomiques officielles
+2. Explorer les relations entre les variables économiques
+3. Tester les propriétés statistiques des séries temporelles
+4. Implémenter et comparer plusieurs modèles de prévision
+5. Sélectionner le meilleur modèle pour les prévisions futures
+
+# Méthodologie
+
+## Sources de données
+
+Les données proviennent de sources officielles :
+
+- **INSEE** : Institut national de la statistique et des études économiques
+- **Banque de France** : Statistiques monétaires et financières
+- **FRED** : Federal Reserve Economic Data
+- **OCDE** : Organisation de coopération et de développement économiques
+
+## Variables étudiées
+
+Les variables macroéconomiques utilisées dans cette étude :
+
+- Taux de chômage (variable cible)
+- PIB (Produit Intérieur Brut)
+- Inflation
+- Indice des prix à la consommation
+- Taux d'intérêt
+- Confiance des ménages
+- Production industrielle
+- Consommation
+- Exportations
+- Importations
+
+## Approche méthodologique
+
+L'approche suit les étapes classiques de l'analyse de séries temporelles :
+
+1. Collecte et nettoyage des données
+2. Analyse exploratoire
+3. Tests de stationnarité
+4. Feature engineering
+5. Modélisation avec différentes approches
+6. Comparaison des modèles
+7. Prévision et validation
+
+# Préparation des données
+
+## Chargement des données
+
+```{r load-data}
+# Chargement des données nettoyées
+data <- readRDS(here::here("data", "processed", "clean_data.rds"))
+```
+
+## Statistiques descriptives
+
+```{r descriptive-stats}
+# Variables numériques
+numeric_vars <- data %>%
+  select(where(is.numeric)) %>%
+  select(-year, -month, -quarter) %>%
+  colnames()
+
+# Statistiques descriptives
+desc_stats <- data %>%
+  select(all_of(numeric_vars)) %>%
+  summarise(across(everything(), list(
+    mean = ~mean(., na.rm = TRUE),
+    sd = ~sd(., na.rm = TRUE),
+    min = ~min(., na.rm = TRUE),
+    max = ~max(., na.rm = TRUE)
+  ), .names = "{col}_{fn}"))
+
+kable(desc_stats, caption = "Statistiques descriptives des variables") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+# Analyse exploratoire
+
+## Évolution temporelle
+
+```{r time-series-plot, fig.cap="Évolution temporelle des variables macroéconomiques"}
+data_long <- data %>%
+  select(date, all_of(numeric_vars)) %>%
+  pivot_longer(cols = -date, names_to = "variable", values_to = "value")
+
+ggplot(data_long, aes(x = date, y = value)) +
+  geom_line(color = "steelblue", linewidth = 0.8) +
+  facet_wrap(~variable, scales = "free_y", ncol = 3) +
+  labs(title = "Évolution temporelle des variables macroéconomiques",
+       x = "Date", y = "Valeur") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Corrélations
+
+```{r correlation-plot, fig.cap="Matrice de corrélation"}
+cor_matrix <- data %>%
+  select(all_of(numeric_vars)) %>%
+  cor(use = "pairwise.complete.obs")
+
+# Heatmap de corrélation
+library(ggcorrplot)
+ggcorrplot(cor_matrix, method = "circle", type = "lower", 
+           lab = TRUE, lab_size = 3, colors = c("blue", "white", "red"),
+           title = "Matrice de corrélation", ggtheme = theme_minimal())
+```
+
+## Analyse en composantes principales
+
+```{r pca-plot, fig.cap="Cercle des corrélations - ACP"}
+library(factoextra)
+pca_data <- data %>%
+  select(all_of(numeric_vars)) %>%
+  scale() %>%
+  na.omit()
+
+pca_result <- prcomp(pca_data, center = TRUE, scale. = TRUE)
+fviz_pca_var(pca_result, axes = c(1, 2), col.var = "cos2",
+             gradient.cols = c("#00AFBB", "#E7B800", "#FC4E07"),
+             repel = TRUE, title = "Cercle des corrélations")
+```
+
+# Tests économétriques
+
+## Tests de stationnarité
+
+Les tests de stationnarité sont essentiels pour la modélisation des séries temporelles.
+
+```{r stationarity-tests}
+# Chargement des résultats de tests
+stationarity_results <- readRDS(here::here("outputs", "econometric_tests_summary.rds"))
+
+kable(stationarity_results$stationarity, 
+      caption = "Résultats des tests de stationnarité") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+### Interprétation
+
+- **ADF (Augmented Dickey-Fuller)** : Rejet de H0 si p-value < 0.05 → Série stationnaire
+- **KPSS** : Non-rejet de H0 si p-value > 0.05 → Série stationnaire
+- **Phillips-Perron** : Rejet de H0 si p-value < 0.05 → Série stationnaire
+
+## Tests d'autocorrélation
+
+```{r autocorr-tests}
+kable(stationarity_results$autocorrelation,
+      caption = "Tests d'autocorrélation (Ljung-Box)") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+## Tests d'hétéroscédasticité
+
+```{r hetero-tests}
+kable(stationarity_results$heteroscedasticity,
+      caption = "Tests d'hétéroscédasticité") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+## Causalité de Granger
+
+```{r granger-tests}
+kable(stationarity_results$granger,
+      caption = "Tests de causalité de Granger") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+# Modélisation
+
+## Modèles implémentés
+
+Plusieurs approches de modélisation ont été implémentées :
+
+1. **ARIMA** : AutoRegressive Integrated Moving Average
+2. **ARIMAX** : ARIMA avec variables exogènes
+3. **VAR** : Vector Autoregression
+4. **ETS** : Error, Trend, Seasonal
+5. **Prophet** : Modèle de prévision Facebook
+6. **Random Forest** : Forêt aléatoire
+7. **XGBoost** : Extreme Gradient Boosting
+8. **LSTM** : Long Short-Term Memory (réseau neuronal)
+
+## Résultats des modèles
+
+```{r model-results}
+# Chargement des résultats de comparaison
+comparison_report <- readRDS(here::here("outputs", "model_comparison_report.rds"))
+
+kable(comparison_report$summary_table,
+      caption = "Comparaison des performances des modèles") %>%
+  kable_styling(bootstrap_options = c("striped", "hover")) %>%
+  row_spec(0, bold = TRUE)
+```
+
+# Comparaison des modèles
+
+## Métriques d'évaluation
+
+Les modèles sont évalués selon plusieurs critères :
+
+- **RMSE** : Root Mean Square Error
+- **MAE** : Mean Absolute Error
+- **MAPE** : Mean Absolute Percentage Error
+- **MASE** : Mean Absolute Scaled Error
+- **SMAPE** : Symmetric Mean Absolute Percentage Error
+- **R²** : Coefficient de détermination
+
+## Meilleur modèle
+
+```{r best-model}
+best_model <- comparison_report$best_model
+best_score <- comparison_report$best_score
+
+cat("Meilleur modèle :", best_model, "\n")
+cat("Score composite :", round(best_score, 4), "\n")
+```
+
+## Visualisation comparative
+
+```{r comparison-plot, fig.cap="Comparaison des RMSE par modèle"}
+library(ggplot2)
+comparison_data <- comparison_report$all_metrics
+
+ggplot(comparison_data, aes(x = reorder(model, rmse), y = rmse)) +
+  geom_bar(stat = "identity", fill = "steelblue") +
+  coord_flip() +
+  labs(title = "Comparaison des RMSE par modèle",
+       x = "Modèle", y = "RMSE") +
+  theme_minimal()
+```
+
+# Prévisions
+
+## Prévisions à 12 mois
+
+```{r forecast-results}
+# Chargement des prévisions finales
+forecast_results <- readRDS(here::here("outputs", "final_forecast.rds"))
+
+kable(forecast_results$forecast,
+      caption = "Prévisions du taux de chômage à 12 mois") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+## Graphique des prévisions
+
+```{r forecast-plot, fig.cap="Prévisions du taux de chômage"}
+library(ggplot2)
+historical_data <- forecast_results$historical_data
+forecast_df <- forecast_results$forecast
+
+ggplot() +
+  geom_line(data = historical_data, aes(x = date, y = unemployment_rate,
+                                       color = "Historique"), linewidth = 1) +
+  geom_line(data = forecast_df, aes(x = date, y = forecast,
+                                     color = "Prévision"), linewidth = 1, linetype = "dashed") +
+  geom_ribbon(data = forecast_df, aes(x = date, ymin = lower_95, ymax = upper_95,
+                                      fill = "IC 95%"), alpha = 0.2) +
+  labs(title = paste("Prévision du taux de chômage -", forecast_results$model),
+       x = "Date", y = "Taux de chômage (%)",
+       color = "Légende", fill = "Légende") +
+  scale_color_manual(values = c("Historique" = "steelblue", "Prévision" = "red")) +
+  scale_fill_manual(values = c("IC 95%" = "gray")) +
+  theme_minimal()
+```
+
+## Analyse des prévisions
+
+```{r forecast-analysis}
+kable(forecast_results$forecast_stats,
+      caption = "Statistiques des prévisions") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+# Discussion
+
+## Forces de l'approche
+
+1. **Diversité des modèles** : Utilisation de méthodes statistiques et machine learning
+2. **Validation rigoureuse** : Tests économétriques complets
+3. **Reproductibilité ** : Pipeline automatisé et documenté
+4. **Transparence** : Interprétation des résultats et visualisations
+
+## Limites
+
+1. **Qualité des données** : Dépendance des sources officielles
+2. **Horizon de prévision** : Limité à court terme
+3. **Contexte économique** : Les chocs exogènes non anticipés
+4. **Complexité** : Certains modèles nécessitent beaucoup de données
+
+## Perspectives
+
+1. **Enrichissement des données** : Ajout de variables qualitatives
+2. **Modèles hybrides** : Combinaison de plusieurs approches
+3. **Prévision probabiliste** : Quantification de l'incertitude
+4. **Mise à jour automatique** : Pipeline de mise à jour continue
+
+# Conclusion
+
+Ce projet a permis de développer un pipeline complet de prévision du taux de chômage français. L'approche méthodologique rigoureuse, combinant économétrie classique et machine learning, a permis d'obtenir des prévisions fiables et interprétables.
+
+Le modèle `r best_model` s'est révélé être le plus performant avec un score composite de `r round(best_score, 4)`. Les prévisions à 12 mois indiquent une tendance `r forecast_results$forecast_stats$trend` du taux de chômage.
+
+Les résultats de cette étude peuvent servir de base pour la prise de décision économique et la planification stratégique.
+
+# Annexes
+
+## Structure du projet
+
+```
+Projet_Chomage/
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   └── external/
+├── R/
+│   ├── 01_download_data.R
+│   ├── 02_clean_data.R
+│   ├── 03_EDA.R
+│   ├── 04_stationarity.R
+│   ├── 05_feature_engineering.R
+│   ├── 06_ARIMA.R
+│   ├── 07_ARIMAX.R
+│   ├── 08_VAR.R
+│   ├── 09_XGBoost.R
+│   ├── 10_LSTM.R
+│   ├── 11_model_comparison.R
+│   ├── 12_forecast.R
+│   ├── 13_dashboard.R
+│   └── 14_ETS_Prophet_RF.R
+├── outputs/
+├── figures/
+├── report/
+├── app/
+└── README.md
+```
+
+## Packages R utilisés
+
+- tidyverse : Manipulation et visualisation de données
+- forecast : Modèles de séries temporelles
+- vars : Modèles VAR
+- xgboost : Gradient boosting
+- keras : Deep learning
+- prophet : Prévision Facebook
+- shiny : Dashboard interactif
+
+## Références
+
+- Box, G. E. P., & Jenkins, G. M. (1976). Time Series Analysis: Forecasting and Control.
+- Hyndman, R. J., & Athanasopoulos, G. (2018). Forecasting: principles and practice.
+- Hamilton, J. D. (1994). Time Series Analysis.
+- Taylor, S. J., & Letham, B. (2018). Forecasting at scale.
+
+---
+
+*Ce rapport a été généré automatiquement le `r Sys.Date()`.*

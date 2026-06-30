@@ -1,0 +1,83 @@
+# =============================================================================
+# requirements.txt - Liste des packages R pour le projet
+# =============================================================================
+# Projet : Prévision du Taux de Chômage en France
+# Auteur : Data Scientist Senior
+# Date : 2026-06-29
+# =============================================================================
+
+# === Packages de base ===
+tidyverse
+lubridate
+here
+
+# === Manipulation de données ===
+readr
+dplyr
+tidyr
+stringr
+forcats
+purrr
+
+# === Séries temporelles ===
+forecast
+tseries
+zoo
+xts
+vars
+urca
+
+# === Économétrie ===
+lmtest
+sandwich
+MTS
+moments
+car
+
+# === Machine Learning ===
+xgboost
+randomForest
+caret
+
+# === Deep Learning ===
+keras
+tensorflow
+
+# === Prévision ===
+prophet
+
+# === Imputation ===
+imputeTS
+
+# === API de données ===
+fredr
+OECD
+insee
+
+# === Visualisation ===
+ggplot2
+ggcorrplot
+patchwork
+GGally
+factoextra
+plotly
+
+# === Dashboard ===
+shiny
+shinydashboard
+shinydashboardPlus
+DT
+
+# === Rapports ===
+knitr
+kableExtra
+rmarkdown
+
+# === Export ===
+writexl
+
+# === Utilitaires ===
+quantmod
+httr
+jsonlite
+rvest
